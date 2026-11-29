@@ -211,7 +211,7 @@ namespace LuaPlayer
     {
         uint32 spellId = E->CHECKVAL<uint32>(2);
 
-        E->Push(player->HasSpellCooldown(spellId));
+        E->Push(player->GetSpellHistory()->HasCooldown(spellId));
         return 1;
     }
 
@@ -832,7 +832,7 @@ namespace LuaPlayer
     {
         uint32 spellId = E->CHECKVAL<uint32>(2);
 
-        E->Push(player->GetSpellCooldownDelay(spellId));
+        E->Push(player->GetSpellHistory()->GetRemainingCooldown(spellId));
         return 1;
     }
 
@@ -3245,7 +3245,10 @@ namespace LuaPlayer
         uint32 spellId = E->CHECKVAL<uint32>(2);
         bool update = E->CHECKVAL<bool>(3, true);
 
-        player->RemoveSpellCooldown(spellId, update);
+        player->GetSpellHistory()->ResetCooldown(spellId, false);
+        if (update)
+            player->SendClearCooldown(spellId, player);
+
         return 0;
     }
 
@@ -3259,9 +3262,15 @@ namespace LuaPlayer
     {
         uint32 category = E->CHECKVAL<uint32>(2);
         bool update = E->CHECKVAL<bool>(3, true);
-        (void)update; // ensure that the variable is referenced in order to pass compiler checks
 
-        player->RemoveCategoryCooldown(category);
+        if (!category)
+            return 0;
+
+        player->GetSpellHistory()->ResetCooldowns([category](SpellHistory::CooldownStorageType::iterator itr)
+        {
+            return itr->second.CategoryId == category;
+        }, update);
+
         return 0;
     }
 
@@ -3270,7 +3279,7 @@ namespace LuaPlayer
      */
     int ResetAllCooldowns(Eluna* /*E*/, Player* player)
     {
-        player->RemoveAllSpellCooldown();
+        player->GetSpellHistory()->ResetAllCooldowns();
         return 0;
     }
 

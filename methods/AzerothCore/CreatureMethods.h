@@ -271,7 +271,7 @@ namespace LuaCreature
         uint32 spell = E->CHECKVAL<uint32>(2);
 
         if (const SpellInfo* info = sSpellMgr->GetSpellInfo(spell))
-            E->Push(info->GetCategory() && creature->HasSpellCooldown(spell));
+            E->Push(info->GetCategory() && creature->GetSpellHistory()->HasCooldown(spell));
         else
             E->Push(false);
 
@@ -319,7 +319,7 @@ namespace LuaCreature
     {
         uint32 spellId = E->CHECKVAL<uint32>(2);
 
-        E->Push(creature->HasSpellCooldown(spellId));
+        E->Push(creature->GetSpellHistory()->HasCooldown(spellId));
         return 1;
     }
 
@@ -556,7 +556,7 @@ namespace LuaCreature
         uint32 spell = E->CHECKVAL<uint32>(2);
 
         if (sSpellMgr->GetSpellInfo(spell))
-            E->Push(creature->GetSpellCooldown(spell));
+            E->Push(creature->GetSpellHistory()->GetRemainingCooldown(spell));
         else
             E->Push(0);
 

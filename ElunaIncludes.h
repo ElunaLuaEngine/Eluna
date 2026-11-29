@@ -28,6 +28,7 @@
 #include "Mail.h"
 #if defined ELUNA_AZEROTHCORE
 #include "MapMgr.h"
+#include "SpellHistory.h"
 #else
 #include "MapManager.h"
 #endif
