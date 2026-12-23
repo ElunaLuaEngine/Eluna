@@ -449,9 +449,12 @@ public:
         // determine if the method table functions are global or non-global
         constexpr bool isGlobal = std::is_same_v<T, void>;
 
+        // 64-bit integer operators can have a plain number as the first operand, they check both operands themselves
+        constexpr bool isBigInt = std::is_same_v<T, long long> || std::is_same_v<T, unsigned long long>;
+
         // we only check self if the method is not a global
-        T* obj;
-        if constexpr (!isGlobal)
+        T* obj = nullptr;
+        if constexpr (!isGlobal && !isBigInt)
         {
             obj = E->CHECKOBJ<T>(1);
             if (!obj)

@@ -122,6 +122,7 @@ namespace LuaBigInt
 
     ElunaRegister<unsigned long long> ULongLongMethods[] =
     {
+        { "__add", &LuaBigInt::Add<unsigned long long> },
         { "__sub", &LuaBigInt::Subtract<unsigned long long> },
         { "__mul", &LuaBigInt::Multiply<unsigned long long> },
         { "__div", &LuaBigInt::Divide<unsigned long long> },
