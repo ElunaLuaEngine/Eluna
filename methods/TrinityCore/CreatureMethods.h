@@ -146,7 +146,7 @@ namespace LuaCreature
      */
     int CanAggro(Eluna* E, Creature* creature)
     {
-        E->Push(!creature->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC));
+        E->Push(creature->HasReactState(REACT_AGGRESSIVE));
         return 1;
     }
 
@@ -1047,17 +1047,15 @@ namespace LuaCreature
     /**
      * Sets whether the [Creature] can be aggroed.
      *
+     * This changes the react state, a [Creature] with aggro disabled is passive and does not fight back.
+     *
      * @param bool allow = true : `true` to allow aggro, `false` to disable aggro
      */
     int SetAggroEnabled(Eluna* E, Creature* creature)
     {
         bool allow = E->CHECKVAL<bool>(2, true);
 
-        if (allow)
-            creature->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
-        else
-            creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
-
+        creature->SetReactState(allow ? REACT_AGGRESSIVE : REACT_PASSIVE);
         return 0;
     }
 

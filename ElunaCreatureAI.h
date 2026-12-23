@@ -64,10 +64,10 @@ struct ElunaCreatureAI : NativeScriptedAI
 
         if (!me->GetEluna()->UpdateAI(me, diff))
         {
-#if !defined ELUNA_MANGOS
-            if (!me->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC))
-#else
+#if defined ELUNA_MANGOS
             if (!me->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PASSIVE))
+#elif !defined ELUNA_TRINITY && !defined ELUNA_AZEROTHCORE
+            if (!me->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC))
 #endif
                 NativeScriptedAI::UpdateAI(diff);
         }
