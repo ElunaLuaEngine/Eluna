@@ -67,7 +67,7 @@ public:
 
 private:
     void ReloadScriptCache();
-    void ReadFiles(lua_State* L, std::string path);
+    void ReadFiles(lua_State* L, std::string path, size_t rootLength);
     void CombineLists();
     void ProcessScript(lua_State* L, std::string filename, const size_t& filesize, const std::string& fullpath, int32 mapId);
     bool CompileScript(lua_State* L, LuaScript& script);

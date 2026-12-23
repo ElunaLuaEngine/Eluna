@@ -95,7 +95,12 @@ static int PrecompiledLoader(lua_State* L)
 
     const std::vector<LuaScript>& scripts = sElunaLoader->GetLuaScripts();
 
-    auto it = std::find_if(scripts.begin(), scripts.end(), [modname](const LuaScript& script) { return script.filename == modname; });
+    // scripts for different maps can share a name, only match scripts meant for this state
+    int32 const boundMapId = Eluna::GetEluna(L)->GetBoundMapId();
+    auto it = std::find_if(scripts.begin(), scripts.end(), [modname, boundMapId](const LuaScript& script)
+    {
+        return script.filename == modname && (script.mapId == -1 || script.mapId == boundMapId);
+    });
     if (it == scripts.end()) {
         lua_pushfstring(L, "\n\tno precompiled script '%s' found", modname);
         return 1;

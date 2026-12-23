@@ -38,6 +38,20 @@ extern "C" {
 #include <lauxlib.h>
 }
 
+// Returns the configured script path with a leading ~ expanded to the home directory
+static std::string GetScriptPath()
+{
+    std::string path = sElunaConfig->GetConfig(CONFIG_ELUNA_SCRIPT_PATH);
+
+#if !defined ELUNA_WINDOWS
+    if (path[0] == '~')
+        if (const char* home = getenv("HOME"))
+            path.replace(0, 1, home);
+#endif
+
+    return path;
+}
+
 #if defined ELUNA_TRINITY
 void ElunaUpdateListener::handleFileAction(efsw::WatchID /*watchid*/, std::string const& dir, std::string const& filename, efsw::Action /*action*/, std::string /*oldFilename*/)
 {
@@ -48,7 +62,7 @@ void ElunaUpdateListener::handleFileAction(efsw::WatchID /*watchid*/, std::strin
     std::string ext = path.extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
 
-    if (ext != ".lua" && ext != ".ext")
+    if (ext != ".lua" && ext != ".ext" && ext != ".moon")
         return;
 
     sElunaLoader->ReloadElunaForMap(RELOAD_ALL_STATES);
@@ -115,16 +129,10 @@ void ElunaLoader::LoadScripts()
 
     uint32 oldMSTime = ElunaUtil::GetCurrTime();
 
-    std::string lua_folderpath = sElunaConfig->GetConfig(CONFIG_ELUNA_SCRIPT_PATH);
+    std::string lua_folderpath = GetScriptPath();
     const std::string& lua_path_extra = sElunaConfig->GetConfig(CONFIG_ELUNA_REQUIRE_PATH_EXTRA);
     const std::string& lua_cpath_extra = sElunaConfig->GetConfig(CONFIG_ELUNA_REQUIRE_CPATH_EXTRA);
     
-#if !defined ELUNA_WINDOWS
-    if (lua_folderpath[0] == '~')
-        if (const char* home = getenv("HOME"))
-            lua_folderpath.replace(0, 1, home);
-#endif
-
     ELUNA_LOG_INFO("[Eluna]: Searching for scripts in `%s`", lua_folderpath.c_str());
 
     // open a new temporary Lua state to compile bytecode in
@@ -136,7 +144,14 @@ void ElunaLoader::LoadScripts()
     m_requirecPath.clear();
 
     // read and compile all scripts
-    ReadFiles(L, lua_folderpath);
+    try
+    {
+        ReadFiles(L, lua_folderpath, lua_folderpath.size());
+    }
+    catch (fs::filesystem_error const& e)
+    {
+        ELUNA_LOG_ERROR("[Eluna]: Error reading script folder: %s", e.what());
+    }
 
     // close temporary Lua state
     lua_close(L);
@@ -151,11 +166,11 @@ void ElunaLoader::LoadScripts()
     if (!lua_cpath_extra.empty())
         m_requirecPath += lua_cpath_extra;
 
-    // Erase last ;
-    if (!m_requirePath.empty())
+    // Erase last ; if there is one, custom paths may not end with it
+    if (!m_requirePath.empty() && m_requirePath.back() == ';')
         m_requirePath.erase(m_requirePath.end() - 1);
 
-    if (!m_requirecPath.empty())
+    if (!m_requirecPath.empty() && m_requirecPath.back() == ';')
         m_requirecPath.erase(m_requirecPath.end() - 1);
 
     ELUNA_LOG_INFO("[Eluna]: Loaded and precompiled %u scripts in %u ms", uint32(m_scriptCache.size()), ElunaUtil::GetTimeDiff(oldMSTime));
@@ -171,10 +186,8 @@ int ElunaLoader::LoadBytecodeChunk(lua_State* /*L*/, uint8* bytes, size_t len, B
 }
 
 // Finds lua script files from given path (including subdirectories) and pushes them to scripts
-void ElunaLoader::ReadFiles(lua_State* L, std::string path)
+void ElunaLoader::ReadFiles(lua_State* L, std::string path, size_t rootLength)
 {
-    std::string lua_folderpath = sElunaConfig->GetConfig(CONFIG_ELUNA_SCRIPT_PATH);
-
     ELUNA_LOG_DEBUG("[Eluna]: ReadFiles from path `%s`", path.c_str());
 
     fs::path someDir(path);
@@ -208,7 +221,7 @@ void ElunaLoader::ReadFiles(lua_State* L, std::string path)
             // load subfolder
             if (fs::is_directory(dir_iter->status()))
             {
-                ReadFiles(L, fullpath);
+                ReadFiles(L, fullpath, rootLength);
                 continue;
             }
 
@@ -217,12 +230,16 @@ void ElunaLoader::ReadFiles(lua_State* L, std::string path)
                 // default to all maps
                 int32 mapId = -1;
 
-                // strip base folder path and trailing slash from fullpath
-                std::string subfolder = dir_iter->path().generic_string();
-                subfolder = subfolder.erase(0, lua_folderpath.size() + 1);
+                // strip base folder path and any slashes following it from fullpath
+                std::string subfolder = fullpath.substr(rootLength);
+                subfolder.erase(0, subfolder.find_first_not_of('/'));
 
-                // convert subfolder name to an integer
-                auto [ptr, ec] = std::from_chars(subfolder.data(), subfolder.data() + subfolder.size(), mapId);
+                // only the first folder name can start with a map id, scripts directly in the base folder have none
+                std::size_t slash = subfolder.find('/');
+                const char* end = subfolder.data() + (slash != std::string::npos ? slash : 0);
+
+                // convert the leading number of the folder name to an integer, the rest is a free descriptor
+                auto [ptr, ec] = std::from_chars(subfolder.data(), end, mapId);
 
                 // default to all maps on invalid map id or map id less than -1
                 if (ec == std::errc::invalid_argument || ec == std::errc::result_out_of_range || mapId < -1)
@@ -230,7 +247,17 @@ void ElunaLoader::ReadFiles(lua_State* L, std::string path)
 
                 // was file, try add
                 std::string filename = dir_iter->path().filename().generic_string();
-                size_t filesize = fs::file_size(dir_iter->path());
+                size_t filesize = 0;
+                try
+                {
+                    filesize = fs::file_size(dir_iter->path());
+                }
+                catch (fs::filesystem_error const& e)
+                {
+                    // the file can be removed while we are reading the folder
+                    ELUNA_LOG_ERROR("[Eluna]: Skipping `%s`: %s", fullpath.c_str(), e.what());
+                    continue;
+                }
                 ProcessScript(L, filename, filesize, fullpath, mapId);
             }
         }
@@ -311,7 +338,7 @@ void ElunaLoader::ProcessScript(lua_State* L, std::string filename, const size_t
 #if defined ELUNA_TRINITY
 void ElunaLoader::InitializeFileWatcher()
 {
-    std::string lua_folderpath = sElunaConfig->GetConfig(CONFIG_ELUNA_SCRIPT_PATH);
+    std::string lua_folderpath = GetScriptPath();
 
     lua_scriptWatcher = lua_fileWatcher.addWatch(lua_folderpath, &elunaUpdateListener, true);
     if (lua_scriptWatcher >= 0)
