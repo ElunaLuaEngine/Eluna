@@ -1695,6 +1695,7 @@ namespace LuaGlobalFunctions
                 else
                     creature->SetTempSummonType(TEMPSUMMON_MANUAL_DESPAWN);
 
+                creature->SetPhaseMask(phase, true);
                 E->Push(creature);
             }
 
